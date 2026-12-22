@@ -1,6 +1,7 @@
 import { CHANGE_TYPE_ORDER, dedupeProductChanges } from "@/events/changeTypes";
 import { formatCount, roundToQuarterHour } from "@/events/format";
 import type {
+	EventCategory,
 	EventChangeType,
 	EventNewsItem,
 	EventProductChange,
@@ -21,6 +22,7 @@ export interface ChangeSummary {
 
 export interface EventSummary {
 	id: number;
+	category: EventCategory;
 	date: Date;
 	title: string;
 	/** A plain description of the changes, for events with no news title. */
@@ -140,6 +142,17 @@ function describeChanges(changes: ChangeSummary[]): string | null {
 	return facts.length > 0 ? facts.join(". ") : null;
 }
 
+/** Stands in for the API's category until it is deployed. Same rule. */
+function categorize({ newsItems, productChanges }: SalesEvent): EventCategory {
+	const count = (type: EventChangeType) =>
+		productChanges.filter((c) => c.changeType === type).length;
+	const isSaleEnding =
+		productChanges.length > 0 &&
+		count("new_product") === 0 &&
+		count("price_increase") * 10 >= productChanges.length * 9;
+	return newsItems.length > 0 && !isSaleEnding ? "sale" : "restock";
+}
+
 export function summarizeEvent(event: SalesEvent): EventSummary {
 	const changes = dedupeProductChanges(event.productChanges).map(
 		summarizeChange,
@@ -174,6 +187,7 @@ export function summarizeEvent(event: SalesEvent): EventSummary {
 
 	return {
 		id: event.id,
+		category: event.category ?? categorize(event),
 		date: roundToQuarterHour(event.startedAt),
 		title: mainNews?.title ?? describeCounts(counts, productCount),
 		fact: mainNews ? null : describeChanges(changes),

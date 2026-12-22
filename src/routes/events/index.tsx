@@ -30,6 +30,8 @@ const TYPE_OPTIONS: Record<EventChangeType, string> = {
 type EventSearch = {
 	query?: string;
 	type?: EventChangeType;
+	/** Only official sales are listed unless this is "all". */
+	show?: "all";
 };
 
 export const Route = createFileRoute("/events/")({
@@ -43,6 +45,7 @@ export const Route = createFileRoute("/events/")({
 		// The router parses a query such as ?query=1.6 as a number
 		query: search.query ? String(search.query) : undefined,
 		type: CHANGE_TYPE_ORDER.find((type) => type === search.type),
+		show: search.show === "all" ? "all" : undefined,
 	}),
 	component: RouteComponent,
 });
@@ -56,7 +59,7 @@ function RouteComponent() {
 	const navigate = Route.useNavigate();
 	const inputRef = useRef<HTMLInputElement>(null);
 
-	const events = useMemo(
+	const allEvents = useMemo(
 		() =>
 			data.events
 				.map(summarizeEvent)
@@ -65,7 +68,14 @@ function RouteComponent() {
 	);
 
 	// Rendering many cards is slow, so let typing get ahead of the results
-	const { query = "", type } = useDeferredValue(search);
+	const { query = "", type, show } = useDeferredValue(search);
+	const events = useMemo(
+		() =>
+			show === "all"
+				? allEvents
+				: allEvents.filter((event) => event.category === "sale"),
+		[allEvents, show],
+	);
 	const isFiltering = query.trim() !== "" || type !== undefined;
 	const results = useMemo(
 		() =>
@@ -80,7 +90,7 @@ function RouteComponent() {
 		[events, isFiltering, query, type],
 	);
 
-	const filterKey = `${type ?? ""}:${query}`;
+	const filterKey = `${show ?? ""}:${type ?? ""}:${query}`;
 	const [page, setPage] = useState({ filterKey, limit: PAGE_SIZE });
 	const limit = page.filterKey === filterKey ? page.limit : PAGE_SIZE;
 
@@ -100,7 +110,7 @@ function RouteComponent() {
 			resetScroll: false,
 		});
 
-	if (events.length === 0) {
+	if (allEvents.length === 0) {
 		return (
 			<Text textAlign="center" py="8">
 				No sales events found.
@@ -119,8 +129,9 @@ function RouteComponent() {
 				Sales events
 			</Heading>
 			<Text fontSize="sm">
-				Every burst of activity in the Kingdom Death shop: new products,
-				restocks and price changes.
+				{show === "all"
+					? "Every burst of activity in the Kingdom Death shop, including restocks and price changes with no announcement."
+					: "Official Kingdom Death sales, announced in a Kickstarter update or newsletter."}
 			</Text>
 
 			<Flex gap="2" my="4" direction={{ base: "column", sm: "row" }}>
@@ -131,12 +142,28 @@ function RouteComponent() {
 					flex={{ sm: "1" }}
 					{...fieldStyles}
 					_placeholder={{ color: "fg.muted" }}
-					placeholder="Find a product in any event"
-					aria-label="Find a product in any event"
+					placeholder="Find a product"
+					aria-label="Find a product"
 					defaultValue={search.query ?? ""}
 					onChange={(e) => updateSearch({ query: e.target.value || undefined })}
 				/>
-				<NativeSelect.Root size="lg" width={{ base: "full", sm: "48" }}>
+				<NativeSelect.Root size="lg" width={{ base: "full", sm: "44" }}>
+					<NativeSelect.Field
+						{...fieldStyles}
+						aria-label="Events to show"
+						value={search.show ?? ""}
+						onChange={(e) =>
+							updateSearch({
+								show: e.target.value === "all" ? "all" : undefined,
+							})
+						}
+					>
+						<option value="">Official sales</option>
+						<option value="all">All events</option>
+					</NativeSelect.Field>
+					<NativeSelect.Indicator />
+				</NativeSelect.Root>
+				<NativeSelect.Root size="lg" width={{ base: "full", sm: "44" }}>
 					<NativeSelect.Field
 						{...fieldStyles}
 						aria-label="Filter by type of change"
@@ -161,8 +188,10 @@ function RouteComponent() {
 			<Text role="status" fontSize="sm" mb={isFiltering ? "3" : "0"}>
 				{isFiltering &&
 					(results.length > 0
-						? `${results.length} of ${events.length} events match, newest first.`
-						: "No events match.")}
+						? `${results.length} of ${events.length} ${show === "all" ? "events" : "official sales"} match, newest first.`
+						: show === "all"
+							? "No events match."
+							: "No official sales match. Switch to all events to include restocks.")}
 			</Text>
 
 			<Flex direction="column" gap="4">
