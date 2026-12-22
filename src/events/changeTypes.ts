@@ -33,13 +33,6 @@ export const CHANGE_TYPE_ORDER: EventChangeType[] = [
 	"price_increase",
 ];
 
-export const CHANGE_TYPE_PRIORITY: Record<EventChangeType, number> = {
-	new_product: 0,
-	restock: 1,
-	price_decrease: 2,
-	price_increase: 3,
-};
-
 /**
  * Dedupes product changes by `productId + changeType`, keeping the first
  * record per group. For restocks, combines all records of the same product
